@@ -32,6 +32,7 @@ class RideFilterService : AccessibilityService() {
     private var activeDeclineValue: Float? = null
     private var activeDeclineStartedAt = 0L
     private var activeDeclineTaps = 0
+    private var missingOfferConfirmations = 0
 
     private companion object {
         const val RETRY_INTERVAL_MS = 500L
@@ -41,7 +42,8 @@ class RideFilterService : AccessibilityService() {
 
     // O diagnóstico também deve exercitar o fluxo real de recusa abaixo do mínimo.
     private val refusalEnabled: Boolean
-        get() = prefs.enabled || prefs.diagnosticEnabled
+        get() = prefs.accessibilityDisclosureAccepted &&
+            (prefs.enabled || (BuildConfig.SHOW_DIAGNOSTICS && prefs.diagnosticEnabled))
 
     override fun onServiceConnected() {
         prefs = Prefs(this)
@@ -124,15 +126,23 @@ class RideFilterService : AccessibilityService() {
         val text = result.text
         val perKm = RideParser.parsePerKm(text)
         val hasAction = Regex("\\b(?:selecionar|aceitar)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
-        val hasRideClass = Regex("\\bUber\\s?(?:X|XL|Black|Comfort|Bag|Moto)\\b", RegexOption.IGNORE_CASE)
+        val hasRideClass = Regex("\\b(?:Uber\\s?(?:X|XL|Black|Comfort|Bag|Moto)|Priority|Exclusivo)\\b", RegexOption.IGNORE_CASE)
             .containsMatchIn(text)
-        // Corridas exclusivas nem sempre têm o texto do botão reconhecido pelo OCR.
+        // Cartões exclusivos podem mostrar "Priority" e "Exclusivo" em vez de UberX.
         val looksLikeOffer = (perKm != null && (hasRideClass || hasAction)) ||
             (hasRideClass && hasAction)
 
         if (perKm == null) {
-            if (activeDeclineKey != null) finishDecline(activeDeclineTaps > 0 && !looksLikeOffer)
-            if (looksLikeOffer) {
+            if (activeDeclineKey != null) {
+                if (activeDeclineTaps > 0 && !looksLikeOffer) {
+                    missingOfferConfirmations++
+                    if (missingOfferConfirmations >= 2) finishDecline(true)
+                    else scheduleDeclineRetry()
+                } else {
+                    missingOfferConfirmations = 0
+                    scheduleDeclineRetry()
+                }
+            } else if (looksLikeOffer) {
                 logDecision(null, refused = false)
             } else {
                 cancelDeclineRetry()
@@ -143,10 +153,15 @@ class RideFilterService : AccessibilityService() {
         val fare = Regex("R\\$\\s*(\\d{1,4}(?:[.,]\\d{1,2})?)", RegexOption.IGNORE_CASE)
             .find(text)?.groupValues?.get(1).orEmpty()
         val key = "${String.format(java.util.Locale.US, "%.2f", perKm)}|$fare"
+        if (looksLikeOffer) prefs.recordRide(key, perKm, refused = false)
 
         if (activeDeclineKey != null && activeDeclineKey != key) {
-            // A oferta anterior saiu da tela ou foi substituída por outra.
-            finishDecline(activeDeclineTaps > 0 && !looksLikeOffer)
+            // Uma leitura parcial não prova que a oferta anterior fechou.
+            if (looksLikeOffer) finishDecline(activeDeclineTaps > 0)
+            else {
+                scheduleDeclineRetry()
+                return
+            }
         }
 
         if (!refusalEnabled || perKm >= prefs.minPerKm) {
@@ -156,9 +171,8 @@ class RideFilterService : AccessibilityService() {
         }
 
         if (!looksLikeOffer) {
-            if (activeDeclineKey == key) finishDecline(activeDeclineTaps > 0)
+            if (activeDeclineKey == key) scheduleDeclineRetry()
             else logDecision(perKm, refused = false)
-            cancelDeclineRetry()
             return
         }
 
@@ -178,6 +192,7 @@ class RideFilterService : AccessibilityService() {
             activeDeclineKey = key
             activeDeclineStartedAt = SystemClock.uptimeMillis()
             activeDeclineTaps = 0
+            missingOfferConfirmations = 0
         }
         activeDeclineValue = perKm
         activeDeclineBounds = Rect(declineBounds)
@@ -221,6 +236,9 @@ class RideFilterService : AccessibilityService() {
     }
 
     private fun finishDecline(refused: Boolean) {
+        val key = activeDeclineKey
+        val value = activeDeclineValue
+        if (key != null && value != null) prefs.recordRide(key, value, refused)
         logDecision(activeDeclineValue, refused)
         cancelDeclineRetry()
         activeDeclineKey = null
@@ -228,6 +246,7 @@ class RideFilterService : AccessibilityService() {
         activeDeclineValue = null
         activeDeclineStartedAt = 0L
         activeDeclineTaps = 0
+        missingOfferConfirmations = 0
     }
 
     private fun cancelDeclineRetry() {
@@ -335,10 +354,10 @@ class RideFilterService : AccessibilityService() {
     }
 
     private fun logDecision(perKm: Float?, refused: Boolean) {
-        if (!prefs.diagnosticEnabled) return
+        if (!BuildConfig.SHOW_DIAGNOSTICS || !prefs.diagnosticEnabled) return
         val value = perKm?.let { String.format(java.util.Locale("pt", "BR"), "R$ %.2f", it) }
             ?: "Não identificado"
-        val entry = "R$/Km: $value\nRecusado: ${if (refused) "Sim" else "Não"}\n\n"
+        val entry = "Valor/KM: $value\nRecusado: ${if (refused) "Sim" else "Não"}\n\n"
         prefs.diagnosticLog = (prefs.diagnosticLog + entry).takeLast(12000)
     }
 

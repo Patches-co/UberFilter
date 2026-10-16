@@ -1,11 +1,13 @@
 package com.example.corridafilter
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
 import android.os.Build
 
@@ -18,6 +20,9 @@ object NotificationHelper {
     fun update(context: Context) {
         val ctx = context.applicationContext
         val nm = ctx.getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
         val prefs = Prefs(ctx)
         val enabled = prefs.enabled
 
@@ -41,7 +46,7 @@ object NotificationHelper {
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(ctx, CHANNEL_ID)
         else Notification.Builder(ctx).setPriority(Notification.PRIORITY_LOW)
 
-        val title = if (enabled) "Corrida Filter ativo" else "Corrida Filter pausado"
+        val title = if (enabled) "Filtro ativo" else "Filtro pausado"
         val text = if (enabled)
             String.format("Recusando corridas abaixo de R$ %.2f/km", prefs.minPerKm)
         else "Nenhuma corrida será recusada"

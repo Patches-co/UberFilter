@@ -2,3 +2,5 @@
 /.gradle/
 /app/build/
 /build/
+/release-signing.properties
+/app/uber-filter-release.jks

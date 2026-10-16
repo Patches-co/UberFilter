@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Uber Filter</string>
-    <string name="service_desc">Lê o texto da oferta de corrida na tela do app de motorista e recusa automaticamente corridas com valor por km abaixo do mínimo que você definiu. Não grava nem envia nenhum dado.</string>
+    <string name="service_desc">Com seu consentimento e quando ativado, lê temporariamente a tela do Uber Driver ou 99 para identificar valor por km e ofertas. Se a recusa automática estiver ativa, toca no X de ofertas abaixo do mínimo definido. Processamento local; o app não envia esses dados.</string>
 </resources>
