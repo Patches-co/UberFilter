@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Baixo consumo de bateria:
+  - packageNames: o sistema só entrega eventos dos apps de corrida (zero trabalho nos outros apps)
+  - apenas 2 tipos de evento, sem polling, sem screenshot, sem OCR
+  - notificationTimeout: agrupa rajadas de eventos (300 ms)
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagIncludeNotImportantViews|flagRetrieveInteractiveWindows"
+    android:canRetrieveWindowContent="true"
+    android:canPerformGestures="true"
+    android:canTakeScreenshot="true"
+    android:notificationTimeout="300"
+    android:packageNames="com.ubercab.driver,com.app99.driver"
+    android:description="@string/service_desc" />
